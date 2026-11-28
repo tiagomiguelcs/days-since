@@ -1,4 +1,4 @@
-# Days-Since
+# Days Since Live Counter
 
 A static web application (HTML + CSS + JavaScript, with no dependencies) that displays a counter of the time elapsed since a configurable date and time. It is served by Python's built-in HTTP server (`python3 -m http.server`) inside a Docker container and is configured through a `config.json` file mounted into the container.
 
