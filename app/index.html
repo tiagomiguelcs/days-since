@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="pt-PT">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Contador</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main class="board" aria-live="polite">
+    <h1 id="message" class="message"></h1>
+
+    <section id="counter" class="counter" hidden>
+      <div class="unit">
+        <span id="days" class="value">0</span>
+        <span id="label-days" class="label"></span>
+      </div>
+      <div class="unit">
+        <span id="hours" class="value">00</span>
+        <span id="label-hours" class="label"></span>
+      </div>
+      <div class="unit">
+        <span id="minutes" class="value">00</span>
+        <span id="label-minutes" class="label"></span>
+      </div>
+      <div class="unit">
+        <span id="seconds" class="value">00</span>
+        <span id="label-seconds" class="label"></span>
+      </div>
+    </section>
+
+    <p id="since" class="since" style="display:none"></p>
+    <p id="error" class="error" hidden></p>
+  </main>
+</body>
+</html>

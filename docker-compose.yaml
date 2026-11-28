@@ -1,0 +1,10 @@
+services:
+  days-since:
+    build: .
+    container_name: days-since
+    image: days-since:latest
+    restart: unless-stopped
+    ports:
+      - "6979:80"
+    volumes:
+      - ../days-since/config:/www/config

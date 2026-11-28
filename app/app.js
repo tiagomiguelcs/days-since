@@ -1,0 +1,304 @@
+/*
+ * Counter application.
+ *
+ * Written in plain ES5 (no fetch, Promises, Object.assign, padStart, CSS variables,
+ * etc.) so that it also runs on older embedded browsers, such as the built-in
+ * browser of LG (webOS) and other smart TVs.
+ */
+(function () {
+  "use strict";
+
+  var CONFIG_URL = "/config/config.json";
+  var CONFIG_POLL_MS = 5000;
+  var RENDER_MS = 250;
+
+  var DEFAULTS = {
+    message: "",
+    datetime: "",
+    timezone: "",
+    language: "pt"
+  };
+
+  var I18N = {
+    pt: {
+      days: ["Dia", "Dias"],
+      hours: ["Hora", "Horas"],
+      minutes: ["Minuto", "Minutos"],
+      seconds: ["Segundo", "Segundos"],
+      since: "Desde",
+      future: "A data configurada ainda não foi atingida. Tempo restante até",
+      missing: "Não foi definida nenhuma data de início (campo \"datetime\" em config.json).",
+      noConfig: "Não foi possível carregar config.json ({v}).",
+      badConfig: "O ficheiro config.json é inválido ({v}).",
+      invalid: "Data de início inválida: \"{v}\". Formato esperado: DD/MM/AAAA HH:MM (24h).",
+      badTz: "Fuso horário inválido ou não suportado por este browser: \"{v}\". Foi utilizado o fuso horário do dispositivo.",
+      unexpected: "Erro inesperado: {v}"
+    },
+    en: {
+      days: ["Day", "Days"],
+      hours: ["Hour", "Hours"],
+      minutes: ["Minute", "Minutes"],
+      seconds: ["Second", "Seconds"],
+      since: "Since",
+      future: "The configured date has not been reached yet. Time remaining until",
+      missing: "No start date has been set (\"datetime\" field in config.json).",
+      noConfig: "Could not load config.json ({v}).",
+      badConfig: "The config.json file is invalid ({v}).",
+      invalid: "Invalid start date: \"{v}\". Expected format: DD/MM/YYYY HH:MM (24h).",
+      badTz: "Invalid time zone, or not supported by this browser: \"{v}\". The device's time zone was used instead.",
+      unexpected: "Unexpected error: {v}"
+    }
+  };
+
+  var cfg = extend({}, DEFAULTS);
+  var t = I18N.pt;
+
+  /* ---------------------------------------------------------------- helpers */
+
+  function extend(target) {
+    for (var i = 1; i < arguments.length; i++) {
+      var src = arguments[i];
+      if (!src) continue;
+      for (var key in src) {
+        if (Object.prototype.hasOwnProperty.call(src, key)) target[key] = src[key];
+      }
+    }
+    return target;
+  }
+
+  function el(id) { return document.getElementById(id); }
+
+  function pad(n) { return (n < 10 ? "0" : "") + n; }
+
+  function trim(value) { return String(value == null ? "" : value).replace(/^\s+|\s+$/g, ""); }
+
+  function setText(node, text) {
+    if (node && node.textContent !== text) node.textContent = text;
+  }
+
+  function setClass(node, name, on) {
+    var classes = (" " + node.className + " ").replace(" " + name + " ", " ");
+    node.className = trim(on ? classes + " " + name : classes);
+  }
+
+  function showError(text) {
+    var e = el("error");
+    if (!e) return;
+    e.textContent = text;
+    e.hidden = false;
+    e.style.display = "block";
+  }
+
+  /* Shows unexpected errors on the page instead of leaving it blank. */
+  window.onerror = function (msg) {
+    showError(t.unexpected.replace("{v}", msg));
+  };
+
+  /* Loads config.json with XMLHttpRequest (bypassing the cache) and calls
+     done(error, text). */
+  function loadConfigText(done) {
+    var xhr = new XMLHttpRequest();
+    xhr.open("GET", CONFIG_URL + "?t=" + new Date().getTime(), true);
+    try { xhr.setRequestHeader("Cache-Control", "no-cache"); } catch (e) { /* ignore */ }
+    xhr.onreadystatechange = function () {
+      if (xhr.readyState !== 4) return;
+      if (xhr.status >= 200 && xhr.status < 300) done(null, xhr.responseText);
+      else done(new Error("HTTP " + xhr.status));
+    };
+    xhr.send(null);
+  }
+
+  /* ------------------------------------------------------------ time zones */
+
+  /* Returns the wall-clock date/time parts of instant ts in time zone tz, or
+     null if the browser cannot do it. Works with or without formatToParts. */
+  function zonedParts(ts, tz) {
+    var fmt = new Intl.DateTimeFormat("en-US", {
+      timeZone: tz, hour12: false,
+      year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit"
+    });
+    var y, mo, d, h, mi, s;
+    if (typeof fmt.formatToParts === "function") {
+      var parts = fmt.formatToParts(new Date(ts)), m = {};
+      for (var i = 0; i < parts.length; i++) m[parts[i].type] = parts[i].value;
+      y = +m.year; mo = +m.month; d = +m.day; h = +m.hour; mi = +m.minute; s = +m.second;
+    } else {
+      // e.g. "11/28/2026, 10:30:34" (older browsers may omit the comma)
+      var r = /(\d+)\/(\d+)\/(\d+),?\s+(\d+):(\d+):(\d+)/.exec(fmt.format(new Date(ts)));
+      if (!r) return null;
+      mo = +r[1]; d = +r[2]; y = +r[3]; h = +r[4]; mi = +r[5]; s = +r[6];
+    }
+    if (isNaN(y + mo + d + h + mi + s)) return null;
+    return { y: y, mo: mo, d: d, h: h % 24, mi: mi, s: s };
+  }
+
+  /* Offset (ms) between the wall-clock time in a time zone and UTC at a given instant. */
+  function tzOffset(ts, tz) {
+    var p = zonedParts(ts, tz);
+    if (!p) throw new Error("unsupported");
+    return Date.UTC(p.y, p.mo - 1, p.d, p.h, p.mi, p.s) - Math.floor(ts / 1000) * 1000;
+  }
+
+  /* Converts a wall-clock time in an IANA time zone to an epoch timestamp (ms). */
+  function zonedToEpoch(y, mo, d, h, mi, s, tz) {
+    var wall = Date.UTC(y, mo - 1, d, h, mi, s);
+    var guess = wall;
+    for (var i = 0; i < 2; i++) guess = wall - tzOffset(guess, tz);
+    return guess;
+  }
+
+  /* True if this browser can convert times to/from the given time zone. */
+  function tzSupported(tz) {
+    try {
+      if (typeof Intl === "undefined" || !Intl.DateTimeFormat) return false;
+      return zonedParts(new Date().getTime(), tz) !== null;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /* Accepts "DD/MM/YYYY HH:MM" or "DD/MM/YYYY HH:MM:SS" (separators / - .). */
+  function parseStart(value, tz) {
+    var re = /^\s*(\d{1,2})[\/.\-](\d{1,2})[\/.\-](\d{4})\s+(\d{1,2}):(\d{2})(?::(\d{2}))?\s*$/;
+    var m = re.exec(value);
+    if (!m) return null;
+    var d = +m[1], mo = +m[2], y = +m[3], h = +m[4], mi = +m[5], s = m[6] ? +m[6] : 0;
+    if (mo < 1 || mo > 12 || h > 23 || mi > 59 || s > 59) return null;
+    var daysInMonth = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+    if (d < 1 || d > daysInMonth) return null;
+    return tz ? zonedToEpoch(y, mo, d, h, mi, s, tz)
+              : new Date(y, mo - 1, d, h, mi, s).getTime();
+  }
+
+  /* Formats an instant as "DD/MM/YYYY, HH:MM" (in tz, if given). */
+  function formatStart(ts, tz) {
+    var p;
+    if (tz) {
+      p = zonedParts(ts, tz);
+    } else {
+      var dt = new Date(ts);
+      p = { y: dt.getFullYear(), mo: dt.getMonth() + 1, d: dt.getDate(),
+            h: dt.getHours(), mi: dt.getMinutes() };
+    }
+    return pad(p.d) + "/" + pad(p.mo) + "/" + p.y + ", " + pad(p.h) + ":" + pad(p.mi) +
+           (tz ? " (" + tz + ")" : "");
+  }
+
+  /* Formats an integer with thousands separators (e.g. 1 234). */
+  function formatInt(n) {
+    return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  }
+
+  /* ---------------------------------------------------------- configuration */
+
+  /* Normalises the parsed configuration ("datatime" is accepted as an alias of "datetime"). */
+  function applyConfig(data) {
+    if (!data || typeof data !== "object" || data instanceof Array) {
+      throw new Error("the file must contain a JSON object");
+    }
+    if (data.datetime === undefined && data.datatime !== undefined) {
+      data.datetime = data.datatime;
+    }
+    cfg = extend({}, DEFAULTS, data);
+    t = I18N[String(cfg.language).toLowerCase()] || I18N.pt;
+  }
+
+  /* Reloads the page when config.json changes, so that edits are applied automatically. */
+  function watchConfig(currentText) {
+    setInterval(function () {
+      loadConfigText(function (err, text) {
+        if (!err && text !== currentText) window.location.reload();
+      });
+    }, CONFIG_POLL_MS);
+  }
+
+  function start() {
+    loadConfigText(function (err, text) {
+      if (err) {
+        showError(t.noConfig.replace("{v}", err.message));
+        // Try again later (e.g. while the file is being created or fixed).
+        setTimeout(function () { window.location.reload(); }, CONFIG_POLL_MS);
+        return;
+      }
+      try {
+        applyConfig(JSON.parse(text));
+      } catch (e) {
+        showError(t.badConfig.replace("{v}", e.message));
+        setTimeout(function () { window.location.reload(); }, CONFIG_POLL_MS);
+        return;
+      }
+      watchConfig(text);
+      init();
+    });
+  }
+
+  /* ---------------------------------------------------------------- counter */
+
+  function init() {
+    setText(el("message"), String(cfg.message == null ? "" : cfg.message));
+
+    var raw = trim(cfg.datetime);
+    if (!raw) { showError(t.missing); return; }
+
+    var tz = trim(cfg.timezone);
+    if (tz && !tzSupported(tz)) {
+      showError(t.badTz.replace("{v}", tz));
+      tz = "";
+    }
+
+    var start = parseStart(raw, tz);
+    if (start === null || isNaN(start)) {
+      showError(t.invalid.replace("{v}", raw));
+      return;
+    }
+
+    var startLabel = formatStart(start, tz);
+
+    var counter = el("counter");
+    var since = el("since");
+    var nodes = {
+      days: el("days"), hours: el("hours"), minutes: el("minutes"), seconds: el("seconds"),
+      ldays: el("label-days"), lhours: el("label-hours"),
+      lminutes: el("label-minutes"), lseconds: el("label-seconds")
+    };
+    counter.hidden = false;
+    counter.style.display = "";
+
+    function label(pair, n) { return n === 1 ? pair[0] : pair[1]; }
+
+    function render() {
+      var diff = new Date().getTime() - start;
+      var future = diff < 0;
+      var total = Math.floor(Math.abs(diff) / 1000);
+
+      var days = Math.floor(total / 86400);
+      var hours = Math.floor((total % 86400) / 3600);
+      var minutes = Math.floor((total % 3600) / 60);
+      var seconds = total % 60;
+
+      setText(nodes.days, formatInt(days));
+      setText(nodes.hours, pad(hours));
+      setText(nodes.minutes, pad(minutes));
+      setText(nodes.seconds, pad(seconds));
+
+      setText(nodes.ldays, label(t.days, days));
+      setText(nodes.lhours, label(t.hours, hours));
+      setText(nodes.lminutes, label(t.minutes, minutes));
+      setText(nodes.lseconds, label(t.seconds, seconds));
+
+      setClass(counter, "future", future);
+      setText(since, (future ? t.future : t.since) + " " + startLabel);
+    }
+
+    render();
+    // Frequent refresh so that each change of second is shown immediately.
+    setInterval(render, RENDER_MS);
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", start, false);
+  } else {
+    start();
+  }
+})();

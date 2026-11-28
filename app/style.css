@@ -1,0 +1,122 @@
+/*
+ * Styles written for compatibility with older embedded browsers (e.g. LG webOS
+ * TVs): no CSS variables or grid, prefixed flexbox, and a plain fallback value
+ * before every clamp() (browsers that do not support clamp() ignore it).
+ *
+ * Palette: background #0f1419, panels #1a2129, text #e8edf2, muted #8a96a3,
+ * accent #3ecf8e, warning #f5a524, error #f26d6d.
+ */
+
+* { -webkit-box-sizing: border-box; box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body { height: 100%; }
+
+body {
+  background: #0f1419;
+  color: #e8edf2;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  display: -webkit-box;
+  display: -webkit-flex;
+  display: flex;
+  -webkit-box-align: center;
+  -webkit-align-items: center;
+  align-items: center;
+  -webkit-box-pack: center;
+  -webkit-justify-content: center;
+  justify-content: center;
+  padding: 2rem;
+}
+
+.board {
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  text-align: center;
+}
+
+.message {
+  font-size: 3.4rem;
+  font-size: clamp(1.6rem, 4.5vw, 3.4rem);
+  font-weight: 600;
+  line-height: 1.2;
+  margin-bottom: 3rem;
+  margin-bottom: clamp(1.5rem, 4vw, 3rem);
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+}
+
+.message:empty { display: none; }
+
+.counter {
+  display: -webkit-box;
+  display: -webkit-flex;
+  display: flex;
+}
+
+.counter[hidden] { display: none; }
+
+.unit {
+  -webkit-box-flex: 1;
+  -webkit-flex: 1 1 0;
+  flex: 1 1 0;
+  margin: 0 0.75rem;
+  background: #1a2129;
+  border-radius: 14px;
+  padding: 2rem 0.5rem;
+  padding: clamp(1rem, 3vw, 2rem) 0.5rem;
+  text-align: center;
+}
+
+.unit:first-child { margin-left: 0; }
+.unit:last-child { margin-right: 0; }
+
+.value {
+  display: block;
+  font-size: 6.5rem;
+  font-size: clamp(2.4rem, 9vw, 6.5rem);
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: #3ecf8e;
+}
+
+.counter.future .value { color: #f5a524; }
+
+.label {
+  display: block;
+  margin-top: 0.5rem;
+  font-size: 1.05rem;
+  font-size: clamp(0.75rem, 1.6vw, 1.05rem);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: #8a96a3;
+}
+
+.since {
+  margin-top: 2.5rem;
+  margin-top: clamp(1.5rem, 3vw, 2.5rem);
+  font-size: 1.2rem;
+  font-size: clamp(0.9rem, 1.8vw, 1.2rem);
+  color: #8a96a3;
+}
+
+.error {
+  margin-top: 1.5rem;
+  color: #f26d6d;
+  font-size: 1.05rem;
+}
+
+.error[hidden] { display: none; }
+
+@media (max-width: 560px) {
+  .counter {
+    -webkit-flex-wrap: wrap;
+    flex-wrap: wrap;
+  }
+  .unit {
+    -webkit-flex: 1 1 40%;
+    flex: 1 1 40%;
+    margin: 0.4rem;
+  }
+  .unit:first-child, .unit:last-child { margin: 0.4rem; }
+}
