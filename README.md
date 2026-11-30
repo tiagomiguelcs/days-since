@@ -6,6 +6,8 @@ Python's built-in HTTP server (`python3 -m http.server`) inside a Docker contain
 configured through a `config/config.json` file, whose `config` folder is mounted into the
 container.
 
+![Days Since Live Counter](screenshot.png)
+
 > **Note:** Python's `http.server` is intended for simple use only. This application is
 > designed for self-hosting on a local network and should not be exposed directly to the
 > Internet.

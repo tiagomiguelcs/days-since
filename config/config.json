@@ -1,17 +1,16 @@
 {
   "counters": [
+    { "message": "Back to the Counture", "datetime": "03/07/1985 14:30" },
+    { "message": "Jurassic Count", "datetime": "11/06/1993 13:45" },
+    { "message": "Raiders of the Lost Count", "datetime": "12/06/1981 11:00" },
     { "message": "The Countfather", "datetime": "24/03/1972 14:46" },
     { "message": "Count Fiction", "datetime": "14/10/1994 12:00" },
-    { "message": "The Lord of the Counts", "datetime": "19/12/2001 12:00" },
     { "message": "A Countwork Orange", "datetime": "19/12/1971 09:30" },
     { "message": "The Good, the Bad and the Count", "datetime": "23/12/1966 16:15" },
-    { "message": "Raiders of the Lost Count", "datetime": "12/06/1981 11:00" },
-    { "message": "Jurassic Count", "datetime": "11/06/1993 13:45" },
     { "message": "The Count Knight", "datetime": "18/07/2008 08:20" },
     { "message": "Pulp Counting", "datetime": "14/10/1994 17:10" },
-    { "message": "The Silence of the Counts", "datetime": "14/02/1991 10:05" },
-    { "message": "Back to the Counture", "datetime": "03/07/1985 14:30" }
+    { "message": "The Silence of the Counts", "datetime": "14/02/1991 10:05" }
   ],
   "timezone": "Europe/Lisbon",
-  "language": "pt"
+  "language": "en"
 }
