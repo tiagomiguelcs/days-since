@@ -13,8 +13,7 @@
   var RENDER_MS = 250;
 
   var DEFAULTS = {
-    message: "",
-    datetime: "",
+    counters: [],
     timezone: "",
     language: "pt"
   };
@@ -25,28 +24,27 @@
       hours: ["Hora", "Horas"],
       minutes: ["Minuto", "Minutos"],
       seconds: ["Segundo", "Segundos"],
-      since: "Desde",
-      future: "A data configurada ainda não foi atingida. Tempo restante até",
       missing: "Não foi definida nenhuma data de início (campo \"datetime\" em config.json).",
       noConfig: "Não foi possível carregar config.json ({v}).",
       badConfig: "O ficheiro config.json é inválido ({v}).",
       invalid: "Data de início inválida: \"{v}\". Formato esperado: DD/MM/AAAA HH:MM (24h).",
       badTz: "Fuso horário inválido ou não suportado por este browser: \"{v}\". Foi utilizado o fuso horário do dispositivo.",
-      unexpected: "Erro inesperado: {v}"
+      unexpected: "Erro inesperado: {v}",
+      noCounters: "Sem contadores definidos."
+      
     },
     en: {
       days: ["Day", "Days"],
       hours: ["Hour", "Hours"],
       minutes: ["Minute", "Minutes"],
       seconds: ["Second", "Seconds"],
-      since: "Since",
-      future: "The configured date has not been reached yet. Time remaining until",
       missing: "No start date has been set (\"datetime\" field in config.json).",
       noConfig: "Could not load config.json ({v}).",
       badConfig: "The config.json file is invalid ({v}).",
       invalid: "Invalid start date: \"{v}\". Expected format: DD/MM/YYYY HH:MM (24h).",
       badTz: "Invalid time zone, or not supported by this browser: \"{v}\". The device's time zone was used instead.",
-      unexpected: "Unexpected error: {v}"
+      unexpected: "Unexpected error: {v}",
+      noCounters: "No counters defined."
     }
   };
 
@@ -76,17 +74,13 @@
     if (node && node.textContent !== text) node.textContent = text;
   }
 
-  function setClass(node, name, on) {
-    var classes = (" " + node.className + " ").replace(" " + name + " ", " ");
-    node.className = trim(on ? classes + " " + name : classes);
-  }
-
   function showError(text) {
-    var e = el("error");
-    if (!e) return;
+    var counters = el("counters");
+    if (!counters) return;
+    var e = document.createElement("p");
+    e.className = "error";
     e.textContent = text;
-    e.hidden = false;
-    e.style.display = "block";
+    counters.appendChild(e);
   }
 
   /* Shows unexpected errors on the page instead of leaving it blank. */
@@ -168,21 +162,7 @@
     var daysInMonth = new Date(Date.UTC(y, mo, 0)).getUTCDate();
     if (d < 1 || d > daysInMonth) return null;
     return tz ? zonedToEpoch(y, mo, d, h, mi, s, tz)
-              : new Date(y, mo - 1, d, h, mi, s).getTime();
-  }
-
-  /* Formats an instant as "DD/MM/YYYY, HH:MM" (in tz, if given). */
-  function formatStart(ts, tz) {
-    var p;
-    if (tz) {
-      p = zonedParts(ts, tz);
-    } else {
-      var dt = new Date(ts);
-      p = { y: dt.getFullYear(), mo: dt.getMonth() + 1, d: dt.getDate(),
-            h: dt.getHours(), mi: dt.getMinutes() };
-    }
-    return pad(p.d) + "/" + pad(p.mo) + "/" + p.y + ", " + pad(p.h) + ":" + pad(p.mi) +
-           (tz ? " (" + tz + ")" : "");
+      : new Date(y, mo - 1, d, h, mi, s).getTime();
   }
 
   /* Formats an integer with thousands separators (e.g. 1 234). */
@@ -192,13 +172,10 @@
 
   /* ---------------------------------------------------------- configuration */
 
-  /* Normalises the parsed configuration ("datatime" is accepted as an alias of "datetime"). */
+  /* Normalises the parsed configuration. */
   function applyConfig(data) {
     if (!data || typeof data !== "object" || data instanceof Array) {
       throw new Error("the file must contain a JSON object");
-    }
-    if (data.datetime === undefined && data.datatime !== undefined) {
-      data.datetime = data.datatime;
     }
     cfg = extend({}, DEFAULTS, data);
     t = I18N[String(cfg.language).toLowerCase()] || I18N.pt;
@@ -233,13 +210,42 @@
     });
   }
 
-  /* ---------------------------------------------------------------- counter */
+  /* ---------------------------------------------------------------- counters */
+
+  function label(pair, n) { 
+    return n === 1 ? pair[0] : pair[1]; 
+  }
+
+  function render(node, start) {
+    var diff = new Date().getTime() - start;
+    var future = diff < 0;
+    var total = Math.floor(Math.abs(diff) / 1000);
+    var days = Math.floor(total / 86400);
+    var hours = Math.floor((total % 86400) / 3600);
+    var minutes = Math.floor((total % 3600) / 60);
+    var seconds = total % 60;
+
+    if (!future) {
+      setText(node.days, formatInt(days));
+      setText(node.hours, pad(hours));
+      setText(node.minutes, pad(minutes));
+      setText(node.seconds, pad(seconds));
+
+      setText(node.ldays, label(t.days, days));
+      setText(node.lhours, label(t.hours, hours));
+      setText(node.lminutes, label(t.minutes, minutes));
+      setText(node.lseconds, label(t.seconds, seconds));
+    }
+  }
+
+  function renderAll(nodes){
+     for (var i = 0; i < nodes.length; i++) render(nodes[i], nodes[i].t_start);
+  }
 
   function init() {
-    setText(el("message"), String(cfg.message == null ? "" : cfg.message));
-
-    var raw = trim(cfg.datetime);
-    if (!raw) { showError(t.missing); return; }
+    var nodes = [];
+    const counters = document.getElementById("counters");
+    const ccs = cfg["counters"];
 
     var tz = trim(cfg.timezone);
     if (tz && !tzSupported(tz)) {
@@ -247,53 +253,72 @@
       tz = "";
     }
 
-    var start = parseStart(raw, tz);
-    if (start === null || isNaN(start)) {
-      showError(t.invalid.replace("{v}", raw));
+    if (!(ccs instanceof Array) || ccs.length === 0){
+      showError(t.noCounters);
       return;
     }
 
-    var startLabel = formatStart(start, tz);
+    // console.log(ccs);
+    for (let i = 0; i < ccs.length; i++) {
+      let cc = ccs[i];
+      // console.log(cc);
+      const section = document.createElement("section");
+      section.id = "counter_"+i;
+      section.className = "counter";
+      const message = document.createElement("h1");
+      message.id = "message_"+i;
+      message.className = "message";
+      message.textContent = cc.message == null ? "" : String(cc.message);
+      counters.appendChild(message);
 
-    var counter = el("counter");
-    var since = el("since");
-    var nodes = {
-      days: el("days"), hours: el("hours"), minutes: el("minutes"), seconds: el("seconds"),
-      ldays: el("label-days"), lhours: el("label-hours"),
-      lminutes: el("label-minutes"), lseconds: el("label-seconds")
-    };
-    counter.hidden = false;
-    counter.style.display = "";
+      const units = [
+        { id: "days_" + i, value: "0" },
+        { id: "hours_" + i, value: "00" },
+        { id: "minutes_" + i, value: "00" },
+        { id: "seconds_" + i, value: "00" },
+      ];
+      
+      for (const { id, value } of units) {
+        const unit = document.createElement("div");
+        unit.className = "unit";
+        const valueSpan = document.createElement("span");
+        valueSpan.id = id;
+        valueSpan.className = "value";
+        valueSpan.textContent = value;
+        const labelSpan = document.createElement("span");
+        labelSpan.id = `label-${id}`;
+        labelSpan.className = "label";
+        unit.append(valueSpan, labelSpan);
+        section.appendChild(unit);
+      }
+      // 
+      counters.appendChild(section);
+      
+      var raw = trim(cc.datetime);
+      if (!raw) { showError(t.missing); continue; }
 
-    function label(pair, n) { return n === 1 ? pair[0] : pair[1]; }
-
-    function render() {
-      var diff = new Date().getTime() - start;
-      var future = diff < 0;
-      var total = Math.floor(Math.abs(diff) / 1000);
-
-      var days = Math.floor(total / 86400);
-      var hours = Math.floor((total % 86400) / 3600);
-      var minutes = Math.floor((total % 3600) / 60);
-      var seconds = total % 60;
-
-      setText(nodes.days, formatInt(days));
-      setText(nodes.hours, pad(hours));
-      setText(nodes.minutes, pad(minutes));
-      setText(nodes.seconds, pad(seconds));
-
-      setText(nodes.ldays, label(t.days, days));
-      setText(nodes.lhours, label(t.hours, hours));
-      setText(nodes.lminutes, label(t.minutes, minutes));
-      setText(nodes.lseconds, label(t.seconds, seconds));
-
-      setClass(counter, "future", future);
-      setText(since, (future ? t.future : t.since) + " " + startLabel);
+      var start = parseStart(raw, tz);
+      if (start === null || isNaN(start)) {
+        showError(t.invalid.replace("{v}", raw));
+        continue;
+      }
+      var node = {
+        t_start: start,
+        days: el("days_" + i),
+        hours: el("hours_" + i),
+        minutes: el("minutes_" + i),
+        seconds: el("seconds_" + i),
+        ldays: el("label-days_" + i),
+        lhours: el("label-hours_" + i),
+        lminutes: el("label-minutes_" + i),
+        lseconds: el("label-seconds_" + i)
+      };
+      nodes.push(node);
     }
-
-    render();
-    // Frequent refresh so that each change of second is shown immediately.
-    setInterval(render, RENDER_MS);
+    
+    // Frequent refresh so that each change of second is shown immediately for each counter
+    renderAll(nodes);
+    setInterval(() => renderAll(nodes), RENDER_MS);
   }
 
   if (document.readyState === "loading") {

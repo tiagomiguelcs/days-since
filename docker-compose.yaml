@@ -5,6 +5,6 @@ services:
     image: days-since:latest
     restart: unless-stopped
     ports:
-      - "6979:80"
+      - "7979:80"
     volumes:
       - ../days-since/config:/www/config
