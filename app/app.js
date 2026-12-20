@@ -70,8 +70,11 @@
 
   function trim(value) { return String(value == null ? "" : value).replace(/^\s+|\s+$/g, ""); }
 
-  function setText(node, text) {
-    if (node && node.textContent !== text) node.textContent = text;
+  function setText(node, text, future=false) {
+    if (node && node.textContent !== text){
+      if (future) node.style.color = "#F5C451";
+      node.textContent = text;
+    }
   }
 
   function showError(text) {
@@ -217,25 +220,25 @@
   }
 
   function render(node, start) {
+    // Check if the datetime is in the future.
+    // Count down to future datetimes; count up from past ones.
     var diff = new Date().getTime() - start;
-    var future = diff < 0;
+    node.future = diff < 0;
+    if (node.future) diff = start - Date.now();
     var total = Math.floor(Math.abs(diff) / 1000);
     var days = Math.floor(total / 86400);
     var hours = Math.floor((total % 86400) / 3600);
     var minutes = Math.floor((total % 3600) / 60);
     var seconds = total % 60;
-
-    if (!future) {
-      setText(node.days, formatInt(days));
-      setText(node.hours, pad(hours));
-      setText(node.minutes, pad(minutes));
-      setText(node.seconds, pad(seconds));
-
-      setText(node.ldays, label(t.days, days));
-      setText(node.lhours, label(t.hours, hours));
-      setText(node.lminutes, label(t.minutes, minutes));
-      setText(node.lseconds, label(t.seconds, seconds));
-    }
+    //
+    setText(node.days, formatInt(days), node.future);
+    setText(node.hours, pad(hours), node.future);
+    setText(node.minutes, pad(minutes), node.future);
+    setText(node.seconds, pad(seconds), node.future);
+    setText(node.ldays, label(t.days, days), node.future);
+    setText(node.lhours, label(t.hours, hours), node.future);
+    setText(node.lminutes, label(t.minutes, minutes), node.future);
+    setText(node.lseconds, label(t.seconds, seconds), node.future);
   }
 
   function renderAll(nodes){
@@ -265,11 +268,42 @@
       const section = document.createElement("section");
       section.id = "counter_"+i;
       section.className = "counter";
+      // Labels
+      const messagePanel = document.createElement("div");
+      messagePanel.className = "top";
+
       const message = document.createElement("h1");
       message.id = "message_"+i;
       message.className = "message";
       message.textContent = cc.message == null ? "" : String(cc.message);
-      counters.appendChild(message);
+
+      const info = document.createElement("div");
+      const icon = document.createElement("span");
+      const label = document.createElement("span");
+      //  
+      var start = parseStart(cc.datetime, tz);
+      cc.future = (new Date().getTime() - start) < 0;
+      //
+      if (!cc.future){
+        label.textContent = "Elapsed since ";
+        info.className = "elapsed";
+        icon.className = "nf nf-fa-history";
+      }else{ 
+        label.textContent = "Countdown to ";
+        info.className = "countdown";
+        icon.className = "nf nf-fa-hourglass_half";
+      }
+      const date = zonedParts(start, tz);
+      if (date.h == 0 && date.mi == 0 && date.s == 0)
+        label.textContent += cc.datetime.substring(0, cc.datetime.indexOf("00:00"));
+      else
+        label.textContent += cc.datetime;
+
+      info.append(icon);
+      info.append(label);
+      messagePanel.append(message);
+      messagePanel.append(info);
+      counters.appendChild(messagePanel);
 
       const units = [
         { id: "days_" + i, value: "0" },

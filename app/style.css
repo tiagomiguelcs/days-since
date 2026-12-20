@@ -84,7 +84,43 @@ body {
   color: #3ecf8e;
 }
 
-.counter.future .value { color: #f5a524; }
+.top{
+  width: 100%;
+  display: flex;
+  padding: 0px 1px;
+  flex-direction: row;
+  align-items: baseline;
+  font-size: 0.95rem;
+  /* border: 1px solid red; */
+}
+
+.elapsed {
+  background: #1a2c28;
+  color: #6ccf97;
+  border-radius: 8px;
+}
+
+.countdown {
+  background: #2d2b24;
+  color: #e8c36a;
+  border-radius: 8px;
+}
+
+.top > :last-child {
+  padding: 12px 8px;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+
+.top > :first-child{
+  flex: 7;
+  text-align: left;
+}
+
+.future{
+  color: #f5a524;
+}
 
 .label {
   display: block;
